@@ -8,3 +8,352 @@ generator client {
 datasource db {
   provider = "postgresql"
 }
+
+enum AccountRoleCode {
+  CUSTOMER
+  SELLER
+  AGENT
+  ADMIN
+
+  @@map("account_role_code")
+}
+
+enum PurchaseMode {
+  INDIVIDUAL
+  GROUP
+
+  @@map("purchase_mode")
+}
+
+enum PlatformChargeComponent {
+  CUSTOMER_PLATFORM_CHARGE
+  SELLER_PLATFORM_CHARGE
+
+  @@map("platform_charge_component")
+}
+
+enum ChargeComponent {
+  PRODUCT_PRICE
+  CUSTOMER_PLATFORM_CHARGE
+  SELLER_PLATFORM_CHARGE
+  DELIVERY_CHARGE
+
+  @@map("charge_component")
+}
+
+enum CashMovementStage {
+  CUSTOMER_TO_AGENT_2
+  AGENT_2_TO_DRIVER
+  DRIVER_TO_AGENT_1
+  AGENT_1_TO_SELLER
+
+  @@map("cash_movement_stage")
+}
+
+model Account {
+  id                     String          @id @default(uuid()) @db.Uuid
+  fullName               String          @map("full_name") @db.VarChar(160)
+  mobileNumber           String          @map("mobile_number") @db.VarChar(32)
+  mobileVerifiedAt       DateTime?       @map("mobile_verified_at") @db.Timestamptz(6)
+  status                 String?
+  createdAt              DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+  roles                  AccountRole[]
+  sellerProfile          SellerProfile?
+  agentProfile           AgentProfile?
+  approvedSellerProfiles SellerProfile[] @relation("SellerApprover")
+  bookings               SeatBooking[]   @relation("BookingCustomer")
+  cashMovementsFrom      CashMovement[]  @relation("CashMovementFrom")
+  cashMovementsTo        CashMovement[]  @relation("CashMovementTo")
+  recordedCashMovements  CashMovement[]  @relation("CashMovementRecorder")
+  reportedIssues         OrderIssue[]    @relation("OrderIssueReporter")
+  reviewedIssues         OrderIssue[]    @relation("OrderIssueReviewer")
+
+  @@index([mobileNumber])
+  @@map("accounts")
+}
+
+model AccountRole {
+  accountId  String          @map("account_id") @db.Uuid
+  role       AccountRoleCode
+  assignedAt DateTime        @default(now()) @map("assigned_at") @db.Timestamptz(6)
+  account    Account         @relation(fields: [accountId], references: [id], onDelete: Restrict)
+
+  @@id([accountId, role])
+  @@map("account_roles")
+}
+
+model SellerProfile {
+  accountId           String         @id @map("account_id") @db.Uuid
+  nationalId          String         @map("national_id") @db.VarChar(32)
+  businessInformation String         @map("business_information") @db.Text
+  approvalStatus      String?        @map("approval_status") @db.VarChar(32)
+  approvedAt          DateTime?      @map("approved_at") @db.Timestamptz(6)
+  approvedByAccountId String?        @map("approved_by_account_id") @db.Uuid
+  createdAt           DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+  account             Account        @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  approvedBy          Account?       @relation("SellerApprover", fields: [approvedByAccountId], references: [id], onDelete: Restrict)
+  productOffers       ProductOffer[]
+
+  @@index([approvalStatus, createdAt])
+  @@map("seller_profiles")
+}
+
+model AgentProfile {
+  accountId               String         @id @map("account_id") @db.Uuid
+  status                  String?
+  operatingArea           String?        @map("operating_area") @db.VarChar(160)
+  collectionPointName     String?        @map("collection_point_name") @db.VarChar(160)
+  collectionPointAddress  String?        @map("collection_point_address") @db.Text
+  collectionPointDivision String?        @map("collection_point_division") @db.VarChar(120)
+  collectionPointDistrict String?        @map("collection_point_district") @db.VarChar(120)
+  collectionPointUpazila  String?        @map("collection_point_upazila") @db.VarChar(120)
+  collectionPointLocality String?        @map("collection_point_locality") @db.VarChar(160)
+  createdAt               DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt               DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+  account                 Account        @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  collectedOffers         ProductOffer[] @relation("OfferCollectionAgent")
+  destinationBookings     SeatBooking[]  @relation("BookingDestinationAgent")
+  shipmentsAsAgent1       Shipment[]     @relation("ShipmentAgent1")
+  shipmentsAsAgent2       Shipment[]     @relation("ShipmentAgent2")
+
+  @@map("agent_profiles")
+}
+
+model ProductType {
+  id                     String         @id @default(uuid()) @db.Uuid
+  code                   String         @unique @db.VarChar(64)
+  name                   String         @db.VarChar(120)
+  deliveryChargeAmount   Decimal?       @map("delivery_charge_amount") @db.Decimal(19, 4)
+  deliveryChargeCurrency String?        @map("delivery_charge_currency") @db.Char(3)
+  createdAt              DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+  productOffers          ProductOffer[]
+  orderCharges           OrderCharge[]
+
+  @@map("product_types")
+}
+
+model ProductOffer {
+  id                       String        @id @default(uuid()) @db.Uuid
+  sellerAccountId          String        @map("seller_account_id") @db.Uuid
+  collectionAgentAccountId String        @map("collection_agent_account_id") @db.Uuid
+  productTypeId            String        @map("product_type_id") @db.Uuid
+  productName              String        @map("product_name") @db.VarChar(200)
+  productDescription       String?       @map("product_description") @db.Text
+  imageReference           String?       @map("image_reference") @db.Text
+  unit                     String        @db.VarChar(64)
+  quantityPerSeat          Decimal       @map("quantity_per_seat") @db.Decimal(20, 6)
+  pricePerSeat             Decimal       @map("price_per_seat") @db.Decimal(19, 4)
+  currencyCode             String        @map("currency_code") @db.Char(3)
+  minimumSeats             Int           @map("minimum_seats")
+  maximumSeats             Int           @map("maximum_seats")
+  openingStockQuantity     Decimal       @map("opening_stock_quantity") @db.Decimal(20, 6)
+  reservedStock            Decimal       @map("reserved_stock") @db.Decimal(20, 6)
+  availableStock           Decimal       @map("available_stock") @db.Decimal(20, 6)
+  offerClosesAt            DateTime      @map("offer_closes_at") @db.Timestamptz(6)
+  paymentDeadlineAt        DateTime      @map("payment_deadline_at") @db.Timestamptz(6)
+  productHandoverAt        DateTime      @map("product_handover_at") @db.Timestamptz(6)
+  status                   String?
+  createdAt                DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+  seller                   SellerProfile @relation(fields: [sellerAccountId], references: [accountId], onDelete: Restrict)
+  collectionAgent          AgentProfile  @relation("OfferCollectionAgent", fields: [collectionAgentAccountId], references: [accountId], onDelete: Restrict)
+  productType              ProductType   @relation(fields: [productTypeId], references: [id], onDelete: Restrict)
+  seatBookings             SeatBooking[]
+  shipments                Shipment[]
+
+  @@index([sellerAccountId, createdAt])
+  @@index([collectionAgentAccountId])
+  @@index([productTypeId])
+  @@index([status, offerClosesAt])
+  @@map("product_offers")
+}
+
+model SeatBooking {
+  id                        String         @id @default(uuid()) @db.Uuid
+  productOfferId            String         @map("product_offer_id") @db.Uuid
+  customerAccountId         String         @map("customer_account_id") @db.Uuid
+  customerOrderId           String?        @map("customer_order_id") @db.Uuid
+  destinationAgentAccountId String         @map("destination_agent_account_id") @db.Uuid
+  seatCount                 Int            @map("seat_count")
+  productNameSnapshot       String         @map("product_name_snapshot") @db.VarChar(200)
+  quantityPerSeatSnapshot   Decimal        @map("quantity_per_seat_snapshot") @db.Decimal(20, 6)
+  unitPriceSnapshot         Decimal        @map("unit_price_snapshot") @db.Decimal(19, 4)
+  currencyCode              String         @map("currency_code") @db.Char(3)
+  status                    String?
+  bookedAt                  DateTime       @default(now()) @map("booked_at") @db.Timestamptz(6)
+  createdAt                 DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                 DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+  productOffer              ProductOffer   @relation(fields: [productOfferId], references: [id], onDelete: Restrict)
+  customer                  Account        @relation("BookingCustomer", fields: [customerAccountId], references: [id], onDelete: Restrict)
+  customerOrder             CustomerOrder? @relation("OrderBookings", fields: [customerOrderId], references: [id], onDelete: Restrict)
+  destinationAgent          AgentProfile   @relation("BookingDestinationAgent", fields: [destinationAgentAccountId], references: [accountId], onDelete: Restrict)
+
+  @@index([productOfferId, status])
+  @@index([customerAccountId, bookedAt])
+  @@index([customerOrderId])
+  @@index([destinationAgentAccountId])
+  @@map("seat_bookings")
+}
+
+model CustomerOrder {
+  id                  String                    @id @default(uuid()) @db.Uuid
+  orderNumber         String                    @unique @map("order_number") @db.VarChar(64)
+  purchaseMode        PurchaseMode              @map("purchase_mode")
+  status              String?
+  pickupDeadlineAt    DateTime?                 @map("pickup_deadline_at") @db.Timestamptz(6)
+  completedAt         DateTime?                 @map("completed_at") @db.Timestamptz(6)
+  createdAt           DateTime                  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime                  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  bookings            SeatBooking[]             @relation("OrderBookings")
+  shipmentAllocations ShipmentOrderAllocation[]
+  charges             OrderCharge[]
+  issues              OrderIssue[]
+
+  @@index([status, createdAt])
+  @@index([pickupDeadlineAt])
+  @@map("customer_orders")
+}
+
+model Shipment {
+  id               String                    @id @default(uuid()) @db.Uuid
+  shipmentNumber   String                    @unique @map("shipment_number") @db.VarChar(64)
+  productOfferId   String                    @map("product_offer_id") @db.Uuid
+  agent1AccountId  String                    @map("agent1_account_id") @db.Uuid
+  agent2AccountId  String                    @map("agent2_account_id") @db.Uuid
+  driverReference  String?                   @map("driver_reference") @db.VarChar(200)
+  totalQuantity    Decimal                   @map("total_quantity") @db.Decimal(20, 6)
+  status           String?
+  sellerHandoverAt DateTime?                 @map("seller_handover_at") @db.Timestamptz(6)
+  dispatchedAt     DateTime?                 @map("dispatched_at") @db.Timestamptz(6)
+  receivedAt       DateTime?                 @map("received_at") @db.Timestamptz(6)
+  createdAt        DateTime                  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime                  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  productOffer     ProductOffer              @relation(fields: [productOfferId], references: [id], onDelete: Restrict)
+  agent1           AgentProfile              @relation("ShipmentAgent1", fields: [agent1AccountId], references: [accountId], onDelete: Restrict)
+  agent2           AgentProfile              @relation("ShipmentAgent2", fields: [agent2AccountId], references: [accountId], onDelete: Restrict)
+  allocations      ShipmentOrderAllocation[]
+  cashMovements    CashMovement[]
+  issues           OrderIssue[]
+
+  @@index([productOfferId, agent2AccountId])
+  @@index([agent1AccountId, status])
+  @@index([agent2AccountId, status])
+  @@map("shipments")
+}
+
+model ShipmentOrderAllocation {
+  id                String        @id @default(uuid()) @db.Uuid
+  shipmentId        String        @map("shipment_id") @db.Uuid
+  customerOrderId   String        @map("customer_order_id") @db.Uuid
+  quantity          Decimal       @db.Decimal(20, 6)
+  collectedQuantity Decimal?      @map("collected_quantity") @db.Decimal(20, 6)
+  receivedQuantity  Decimal?      @map("received_quantity") @db.Decimal(20, 6)
+  collectedAt       DateTime?     @map("collected_at") @db.Timestamptz(6)
+  receivedAt        DateTime?     @map("received_at") @db.Timestamptz(6)
+  createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  shipment          Shipment      @relation(fields: [shipmentId], references: [id], onDelete: Restrict)
+  customerOrder     CustomerOrder @relation(fields: [customerOrderId], references: [id], onDelete: Restrict)
+
+  @@unique([shipmentId, customerOrderId])
+  @@index([customerOrderId])
+  @@map("shipment_order_allocations")
+}
+
+model ChargeRule {
+  id           String                  @id @default(uuid()) @db.Uuid
+  component    PlatformChargeComponent @unique
+  amount       Decimal                 @db.Decimal(19, 4)
+  currencyCode String                  @map("currency_code") @db.Char(3)
+  updatedAt    DateTime                @updatedAt @map("updated_at") @db.Timestamptz(6)
+  orderCharges OrderCharge[]
+
+  @@map("charge_rules")
+}
+
+model OrderCharge {
+  id              String                  @id @default(uuid()) @db.Uuid
+  customerOrderId String                  @map("customer_order_id") @db.Uuid
+  component       ChargeComponent
+  productTypeId   String?                 @map("product_type_id") @db.Uuid
+  chargeRuleId    String?                 @map("charge_rule_id") @db.Uuid
+  amount          Decimal                 @db.Decimal(19, 4)
+  currencyCode    String                  @map("currency_code") @db.Char(3)
+  createdAt       DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  customerOrder   CustomerOrder           @relation(fields: [customerOrderId], references: [id], onDelete: Restrict)
+  productType     ProductType?            @relation(fields: [productTypeId], references: [id], onDelete: Restrict)
+  chargeRule      ChargeRule?             @relation(fields: [chargeRuleId], references: [id], onDelete: Restrict)
+  movementLines   CashMovementOrderLine[]
+
+  @@unique([id, customerOrderId])
+  @@index([customerOrderId, component])
+  @@index([productTypeId])
+  @@map("order_charges")
+}
+
+model CashMovement {
+  id                  String                  @id @default(uuid()) @db.Uuid
+  stage               CashMovementStage
+  shipmentId          String?                 @map("shipment_id") @db.Uuid
+  fromAccountId       String?                 @map("from_account_id") @db.Uuid
+  toAccountId         String?                 @map("to_account_id") @db.Uuid
+  driverReference     String?                 @map("driver_reference") @db.VarChar(200)
+  totalAmount         Decimal                 @map("total_amount") @db.Decimal(19, 4)
+  currencyCode        String                  @map("currency_code") @db.Char(3)
+  occurredAt          DateTime                @map("occurred_at") @db.Timestamptz(6)
+  recordedByAccountId String                  @map("recorded_by_account_id") @db.Uuid
+  createdAt           DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  shipment            Shipment?               @relation(fields: [shipmentId], references: [id], onDelete: Restrict)
+  fromAccount         Account?                @relation("CashMovementFrom", fields: [fromAccountId], references: [id], onDelete: Restrict)
+  toAccount           Account?                @relation("CashMovementTo", fields: [toAccountId], references: [id], onDelete: Restrict)
+  recordedBy          Account                 @relation("CashMovementRecorder", fields: [recordedByAccountId], references: [id], onDelete: Restrict)
+  orderLines          CashMovementOrderLine[]
+
+  @@index([shipmentId, occurredAt])
+  @@index([fromAccountId, occurredAt])
+  @@index([toAccountId, occurredAt])
+  @@map("cash_movements")
+}
+
+model CashMovementOrderLine {
+  id              String       @id @default(uuid()) @db.Uuid
+  cashMovementId  String       @map("cash_movement_id") @db.Uuid
+  customerOrderId String       @map("customer_order_id") @db.Uuid
+  orderChargeId   String       @map("order_charge_id") @db.Uuid
+  amount          Decimal      @db.Decimal(19, 4)
+  createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  cashMovement    CashMovement @relation(fields: [cashMovementId], references: [id], onDelete: Restrict)
+  orderCharge     OrderCharge  @relation(fields: [orderChargeId, customerOrderId], references: [id, customerOrderId], onDelete: Restrict)
+
+  @@index([customerOrderId])
+  @@index([cashMovementId])
+  @@map("cash_movement_order_lines")
+}
+
+model OrderIssue {
+  id                     String        @id @default(uuid()) @db.Uuid
+  customerOrderId        String        @map("customer_order_id") @db.Uuid
+  shipmentId             String?       @map("shipment_id") @db.Uuid
+  issueType              String        @map("issue_type") @db.VarChar(64)
+  description            String        @db.Text
+  actualQuantityReceived Decimal?      @map("actual_quantity_received") @db.Decimal(20, 6)
+  evidenceReferences     String[]      @default([]) @map("evidence_references")
+  status                 String?
+  reportedByAccountId    String        @map("reported_by_account_id") @db.Uuid
+  adminDecision          String?       @map("admin_decision") @db.Text
+  actionsTaken           String?       @map("actions_taken") @db.Text
+  reviewedByAccountId    String?       @map("reviewed_by_account_id") @db.Uuid
+  decidedAt              DateTime?     @map("decided_at") @db.Timestamptz(6)
+  createdAt              DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+  customerOrder          CustomerOrder @relation(fields: [customerOrderId], references: [id], onDelete: Restrict)
+  shipment               Shipment?     @relation(fields: [shipmentId], references: [id], onDelete: Restrict)
+  reportedBy             Account       @relation("OrderIssueReporter", fields: [reportedByAccountId], references: [id], onDelete: Restrict)
+  reviewedBy             Account?      @relation("OrderIssueReviewer", fields: [reviewedByAccountId], references: [id], onDelete: Restrict)
+
+  @@index([customerOrderId, createdAt])
+  @@index([status, createdAt])
+  @@map("order_issues")
+}
