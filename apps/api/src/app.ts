@@ -9,6 +9,9 @@ import { errorHandler } from "./middleware/error-handler.js";
 import { notFoundHandler } from "./middleware/not-found.js";
 import { requestLogger } from "./middleware/request-logger.js";
 import { createAuthRouter } from "./routes/auth.js";
+import { createSellerRouter } from "./routes/sellers.js";
+import { SellerRepository } from "./sellers/seller.repository.js";
+import { SellerService } from "./sellers/seller.service.js";
 import { healthRouter } from "./routes/health.js";
 
 export interface AppDependencies {
@@ -21,12 +24,23 @@ export function createApp(dependencies: AppDependencies = {}) {
   const accountRepository =
     dependencies.accountRepository ??
     new AccountRepository(getPrismaClient);
+  const sellerService = new SellerService(
+    new SellerRepository(getPrismaClient)
+  );
 
   app.disable("x-powered-by");
   app.use(requestLogger);
   app.use(
     "/api/v1/auth",
     createAuthRouter(accountRepository, dependencies.accessTokenVerifier)
+  );
+  app.use(
+    "/api/v1",
+    createSellerRouter(
+      accountRepository,
+      sellerService,
+      dependencies.accessTokenVerifier
+    )
   );
   app.use("/api/v1", healthRouter);
   app.use(notFoundHandler);

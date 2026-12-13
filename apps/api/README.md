@@ -38,8 +38,16 @@ use generated test-only identities and remove those rows after the test.
   resend rules, token format/lifetime/revocation, and permitted role combinations
   remain **PENDING DECISION**.
 - Seller NID is sensitive. It is not returned by the authentication endpoint
-  or logged by these services. Encryption, access scope, and retention policy
-  remain **PENDING DECISION** before production use.
+  or logged by these services. `GET /api/v1/sellers/me` returns the Seller's
+  profile without NID. Admin-only review endpoints may return NID:
+  `GET /api/v1/admin/sellers/pending` lists pending profiles without NID,
+  while `GET /api/v1/admin/sellers/:sellerAccountId` includes NID for review.
+  `POST /api/v1/admin/sellers/:sellerAccountId/approve` changes a pending
+  profile to `APPROVED`; repeat approval is idempotent. Sellers cannot approve
+  themselves, and the Admin role is rechecked in the approval transaction.
+  No rejection or other approval transitions are implemented. Encryption,
+  access scope, and retention policy remain **PENDING DECISION** before
+  production use.
 - Account lifecycle values are not interpreted by authentication because the
   schema's status vocabulary is unresolved. A future verifier or authorization
   policy must account for disabled/suspended accounts before production.
