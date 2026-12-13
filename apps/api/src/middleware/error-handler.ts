@@ -20,6 +20,20 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, next) => {
     return;
   }
 
+  if (
+    typeof error === "object" &&
+    "type" in error &&
+    error.type === "entity.parse.failed"
+  ) {
+    res.status(400).json({
+      error: {
+        code: "INVALID_JSON",
+        message: "Request body must contain valid JSON"
+      }
+    });
+    return;
+  }
+
   console.error("Unhandled API error:", error);
 
   const isDevelopment = process.env.NODE_ENV === "development";

@@ -9,7 +9,10 @@ import { errorHandler } from "./middleware/error-handler.js";
 import { notFoundHandler } from "./middleware/not-found.js";
 import { requestLogger } from "./middleware/request-logger.js";
 import { createAuthRouter } from "./routes/auth.js";
+import { createCatalogRouter } from "./routes/catalog.js";
 import { createSellerRouter } from "./routes/sellers.js";
+import { CatalogRepository } from "./catalog/catalog.repository.js";
+import { CatalogService } from "./catalog/catalog.service.js";
 import { SellerRepository } from "./sellers/seller.repository.js";
 import { SellerService } from "./sellers/seller.service.js";
 import { healthRouter } from "./routes/health.js";
@@ -27,9 +30,13 @@ export function createApp(dependencies: AppDependencies = {}) {
   const sellerService = new SellerService(
     new SellerRepository(getPrismaClient)
   );
+  const catalogService = new CatalogService(
+    new CatalogRepository(getPrismaClient)
+  );
 
   app.disable("x-powered-by");
   app.use(requestLogger);
+  app.use(express.json({ limit: "32kb" }));
   app.use(
     "/api/v1/auth",
     createAuthRouter(accountRepository, dependencies.accessTokenVerifier)
@@ -39,6 +46,14 @@ export function createApp(dependencies: AppDependencies = {}) {
     createSellerRouter(
       accountRepository,
       sellerService,
+      dependencies.accessTokenVerifier
+    )
+  );
+  app.use(
+    "/api/v1",
+    createCatalogRouter(
+      accountRepository,
+      catalogService,
       dependencies.accessTokenVerifier
     )
   );
