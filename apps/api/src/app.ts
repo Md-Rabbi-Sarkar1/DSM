@@ -13,8 +13,11 @@ import { createCatalogRouter } from "./routes/catalog.js";
 import { createSellerRouter } from "./routes/sellers.js";
 import { CatalogRepository } from "./catalog/catalog.repository.js";
 import { CatalogService } from "./catalog/catalog.service.js";
+import { BookingRepository } from "./bookings/booking.repository.js";
+import { BookingService } from "./bookings/booking.service.js";
 import { SellerRepository } from "./sellers/seller.repository.js";
 import { SellerService } from "./sellers/seller.service.js";
+import { createBookingRouter } from "./routes/bookings.js";
 import { healthRouter } from "./routes/health.js";
 
 export interface AppDependencies {
@@ -33,6 +36,9 @@ export function createApp(dependencies: AppDependencies = {}) {
   const catalogService = new CatalogService(
     new CatalogRepository(getPrismaClient)
   );
+  const bookingService = new BookingService(
+    new BookingRepository(getPrismaClient)
+  );
 
   app.disable("x-powered-by");
   app.use(requestLogger);
@@ -46,6 +52,14 @@ export function createApp(dependencies: AppDependencies = {}) {
     createSellerRouter(
       accountRepository,
       sellerService,
+      dependencies.accessTokenVerifier
+    )
+  );
+  app.use(
+    "/api/v1",
+    createBookingRouter(
+      accountRepository,
+      bookingService,
       dependencies.accessTokenVerifier
     )
   );

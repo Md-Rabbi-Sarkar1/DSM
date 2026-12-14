@@ -13,6 +13,12 @@ total must equal its order-line sum. Cash movement lines point to an order
 charge and its order through a composite foreign key. Seller proceeds remain
 separate from both Platform Charge components.
 
+Seat bookings use a transaction-scoped PostgreSQL row lock on the Product
+Offer, a conditional `available_stock >= requested_quantity` update, and
+transactional Order/Booking writes. The application stores each Group member's
+Customer identity and Seat count on a SeatBooking linked to the shared
+CustomerOrder. No schema change or separate membership table is needed.
+
 Delivery Charge values are configured by Product Type and snapshotted as
 `order_charges`; the schema does not multiply them by quantity. Platform
 Charge rule amounts are stored separately by component, without assuming

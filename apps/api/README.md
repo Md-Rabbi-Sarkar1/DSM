@@ -89,3 +89,62 @@ use generated test-only identities and remove those rows after the test.
   impose an unapproved ordering among the three fields.
 - Offer creation does not reserve stock. Atomic stock reservation remains part
   of the later Booking implementation.
+
+## Customer Bookings and Group Buying
+
+- Customers create an Individual Purchase with
+  `POST /api/v1/customer/bookings`, or start one shared Group Order with
+  `POST /api/v1/customer/group-orders`. Both accept `productOfferId`,
+  `destinationAgentAccountId`, and positive integer `seatCount`.
+- An Individual Purchase creates one `INDIVIDUAL` CustomerOrder and one
+  SeatBooking for the authenticated Customer. A Group Order creates one
+  `GROUP` CustomerOrder; each member has a separate SeatBooking linked to that
+  same Order. `customerAccountId` and `seatCount` on each booking preserve the
+  participant identity and Seats. The Order response gives its UUID
+  `orderNumber` for sharing.
+- Authenticated Customers self-join through
+  `POST /api/v1/customer/group-orders/:orderNumber/members`. A Customer can
+  join only once per Group Order. The Group Order is limited to one Offer;
+  members can choose their own Destination Agent. Membership is rejected if
+  the Offer is unpublished/closed or the Order has a non-null status.
+- **PENDING DECISION:** The Group Order number currently acts as a shareable
+  join reference; the approved rules do not yet define invitation, join
+  approval, membership cutoff, or whether a cancelled member may rejoin.
+  Cross-Offer Group Orders and Seller confirmation lifecycle are also not
+  implemented.
+- `GET /api/v1/customer/bookings` and
+  `GET /api/v1/customer/bookings/:bookingId` expose only the authenticated
+  Customer's bookings. `GET /api/v1/customer/orders` and
+  `GET /api/v1/customer/orders/:orderId` expose an Order only to its booking
+  members. Group Order responses currently include member account IDs, names,
+  and Seat counts; NID/mobile data is not returned. **PENDING DECISION:** confirm
+  which member details should be visible to other Group members.
+- Reservation locks the Product Offer row with PostgreSQL `FOR UPDATE`, checks
+  the published state, closing time, Agent role/profile, total active Seats,
+  and required stock, then creates the Order/Booking and updates
+  `availableStock`/`reservedStock` in one transaction. A conditional database
+  update also requires sufficient stock, preventing negative stock even if
+  another writer does not follow the row-lock protocol. `Minimum Seats` is not
+  used as a booking or confirmation threshold. Payment is not part of booking.
+- `DELETE /api/v1/customer/bookings/:bookingId` cancels the authenticated
+  Customer's unconfirmed booking and releases its reserved quantity
+  transactionally. Cancellation fails after Seller confirmation or recorded
+  Agent collection/receipt. Repeated cancellation is idempotent. No refund,
+  fee, or payment behavior is added. Unknown non-null lifecycle statuses fail
+  closed. The future Seller confirmation operation must mark the relevant
+  Order or booking with status `CONFIRMED` for this guard.
+- The server checks closed published Offers at startup and once per minute.
+  If no booking/Order is marked `CONFIRMED`, it marks the Offer `EXPIRED`,
+  cancels its unconfirmed bookings, and returns their stock in a transaction.
+  If any booking or Order is confirmed, expiry leaves the Offer/bookings
+  untouched rather than guessing how mixed confirmation should work.
+- **PENDING DECISION:** The Offer model has no confirmation event/enum and
+  booking/Order statuses remain strings. The expiry worker treats
+  `CONFIRMED` as the confirmation marker and `EXPIRED`/`CANCELLED` as terminal
+  values. The effect of Seller confirmation on further Offer bookings or Group
+  membership is not defined; no Offer-wide booking cutoff is inferred here.
+- Lists accept `limit` (default 50, maximum 100) and an optional UUID cursor.
+- Atomic stock release ignores cancelled bookings when enforcing the Offer
+  maximum. Cancellations after Seller confirmation or Agent collection remain
+  unavailable to ordinary Customers; exception handling belongs to Admin
+  workflows.

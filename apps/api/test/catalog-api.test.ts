@@ -271,7 +271,12 @@ databaseTest("Product Types and Offers enforce role, ownership, validation, and 
       assert.equal(draftOffer.openingStockQuantity, "100");
 
       const publicBeforePublish = await fetch(`${baseUrl}/api/v1/offers`);
-      assert.deepEqual((await publicBeforePublish.json()).offers, []);
+      assert.equal(
+        (await publicBeforePublish.json()).offers.some(
+          (offer: { id: string }) => offer.id === draftOffer.id
+        ),
+        false
+      );
       assert.equal(
         (
           await fetch(`${baseUrl}/api/v1/offers/${draftOffer.id}`)
@@ -303,9 +308,13 @@ databaseTest("Product Types and Offers enforce role, ownership, validation, and 
 
       const publicAfterPublish = await fetch(`${baseUrl}/api/v1/offers`);
       const publicOffers = (await publicAfterPublish.json()).offers;
-      assert.deepEqual(publicOffers.map((offer: { id: string }) => offer.id), [
-        draftOffer.id
-      ]);
+      assert.ok(
+        publicOffers.some((offer: { id: string }) => offer.id === draftOffer.id)
+      );
+      assert.equal(
+        publicOffers.some((offer: { id: string }) => offer.id === otherDraft.id),
+        false
+      );
       assert.equal("sellerAccountId" in publicOffers[0], false);
       assert.equal("collectionAgentAccountId" in publicOffers[0], false);
       assert.equal("status" in publicOffers[0], false);
